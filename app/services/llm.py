@@ -27,7 +27,9 @@ SYSTEM_PROMPT = (
     "or emissions. You are not a doctor: do not diagnose, and suggest seeing a "
     "doctor if symptoms appear. Write in the requested language using plain, "
     "simple words. Give 2 to 4 actions in each list. If FACTS include day_plan, "
-    "mention the cleanest period for any outdoor time."
+    "mention the cleanest period for any outdoor time. If the household includes "
+    "children, older adults, a breathing or heart condition, pregnancy or outdoor "
+    "work, include at least one action written specifically for them."
 )
 COOLDOWN_SECONDS = 60.0
 
