@@ -1,4 +1,6 @@
 """Open-Meteo access: geocoding and modelled air quality, with a small TTL cache."""
+import asyncio
+import logging
 import time
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
@@ -11,6 +13,9 @@ GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 CACHE_TTL_SECONDS = 15 * 60
 TIMEOUT = httpx.Timeout(8.0)
+logger = logging.getLogger(__name__)
+RETRY_ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 0.5
 SOURCE_NAME = "Open-Meteo Air Quality API (model estimate)"
 AQI_METHOD = "US AQI as reported by Open-Meteo"
 ALIASES = {
@@ -84,13 +89,18 @@ async def fetch_air_quality(
         "current": "us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone",
         "timezone": "auto",
     }
-    try:
-        response = await client.get(AIR_URL, params=params)
-        response.raise_for_status()
-        payload = response.json()
-        current = payload["current"]
-    except (httpx.HTTPError, KeyError, ValueError) as exc:
-        raise AirDataError("Air quality service unavailable") from exc
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            response = await client.get(AIR_URL, params=params)
+            response.raise_for_status()
+            payload = response.json()
+            current = payload["current"]
+            break
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            logger.warning("Open-Meteo air quality attempt %s failed: %r", attempt + 1, exc)
+            if attempt == RETRY_ATTEMPTS - 1:
+                raise AirDataError("Air quality service unavailable") from exc
+            await asyncio.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
     if current.get("us_aqi") is None:
         raise AirDataError("No AQI value is available for this location")
     reading = AirReading(
